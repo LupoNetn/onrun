@@ -1,0 +1,10 @@
+dir = "."
+
+cmd = "go run ./cmd"
+binary = "run"
+
+[log]
+  time = true
+
+[watch]
+  include = ["**/*"]

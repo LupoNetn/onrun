@@ -1,6 +1,6 @@
 version: "2"
 sql:
-  - schema: "./db/migrations"
+  - schema: "./internal/db/migrations"
     queries: "./internal/db/queries"
     engine: "postgresql"
     gen:

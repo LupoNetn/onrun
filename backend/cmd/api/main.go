@@ -7,7 +7,8 @@ import (
 
 func main() {
 	cfg := config.LoadConfig()
-	r := server.CreateRouter()
-	server.SetupRoutes(r)
-	server.StartServer(r, cfg.Port)
+
+	_ = server.New(cfg.Port)
+	srv := server.New(cfg.Port)
+	srv.StartServer()
 }

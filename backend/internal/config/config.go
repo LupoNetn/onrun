@@ -1,7 +1,7 @@
 package config
 
 import (
-	"log"
+	"log/slog"
 	"os"
 	"strings"
 
@@ -17,7 +17,7 @@ type Config struct {
 
 func LoadConfig() *Config {
 	if err := godotenv.Load(); err != nil {
-		log.Println("No .env file found, falling back to system environment variables")
+		slog.Warn("No .env file found, falling back to system environment variables")
 	}
 
 	cfg := &Config{
@@ -41,7 +41,8 @@ func getEnv(key, defaultValue string) string {
 func mustGetEnv(key string) string {
 	val := strings.TrimSpace(os.Getenv(key))
 	if val == "" {
-		log.Fatalf("FATAL: required environment variable %s is not set", key)
+		slog.Error("Required environment variable is not set", "key", key)
+		os.Exit(1)
 	}
 	return val
 }

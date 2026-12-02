@@ -1,10 +1,14 @@
-dir = "."
+root = "."
+tmp_dir = "tmp"
 
-cmd = "go run ./cmd"
-binary = "run"
+[build]
+  cmd = "go build -o ./tmp/main.exe ./cmd/api"
+  bin = "./tmp/main.exe"
+  delay = 1000
+  exclude_dir = ["assets", "tmp", "vendor", "bin"]
+  include_ext = ["go", "env"]
+  send_interrupt = true
+  kill_delay = "500ms"
 
 [log]
   time = true
-
-[watch]
-  include = ["**/*"]

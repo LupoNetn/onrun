@@ -16,11 +16,12 @@ import (
 )
 
 type Server struct {
-	router *gin.Engine
-	srv    *http.Server
-	port   string
-	cfg    *config.Config
-	db     *pgxpool.Pool
+	router    *gin.Engine
+	srv       *http.Server
+	port      string
+	cfg       *config.Config
+	db        *pgxpool.Pool
+	startedAt time.Time
 }
 
 func New(cfg *config.Config, db *pgxpool.Pool, allowedOrigins ...string) *Server {
@@ -45,9 +46,10 @@ func New(cfg *config.Config, db *pgxpool.Pool, allowedOrigins ...string) *Server
 			IdleTimeout:       10 * time.Second,
 			Handler:           router,
 		},
-		port: port,
-		cfg:  cfg,
-		db:   db,
+		port:      port,
+		cfg:       cfg,
+		db:        db,
+		startedAt: time.Now(),
 	}
 
 	s.SetupRoutes()
@@ -55,36 +57,12 @@ func New(cfg *config.Config, db *pgxpool.Pool, allowedOrigins ...string) *Server
 }
 
 func (s *Server) SetupRoutes() {
-	s.router.GET("/health", func(c *gin.Context) {
-		dbStatus := "up"
-		statusCode := http.StatusOK
-		status := "ok"
-
-		if s.db != nil {
-			ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
-			defer cancel()
-			if err := s.db.Ping(ctx); err != nil {
-				slog.Error("Health check database ping failed", "error", err)
-				dbStatus = "down"
-				statusCode = http.StatusServiceUnavailable
-				status = "degraded"
-			}
-		}
-
-		c.JSON(statusCode, gin.H{
-			"status":    status,
-			"service":   "onrun-backend",
-			"db":        dbStatus,
-			"timestamp": time.Now().UTC().Format(time.RFC3339),
-		})
-	})
+	s.router.GET("/health", s.healthHandler)
 
 	// API v1 route group
 	v1 := s.router.Group("/api/v1")
 	{
-		v1.GET("/ping", func(c *gin.Context) {
-			c.JSON(http.StatusOK, gin.H{"message": "pong"})
-		})
+		v1.GET("/ping", pingHandler)
 	}
 }
 

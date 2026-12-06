@@ -34,7 +34,17 @@ func New(cfg *config.Config, db *pgxpool.Pool, allowedOrigins ...string) *Server
 	}
 
 	router := gin.New()
-	router.Use(gin.Recovery(), SlogLogger(), CORSMiddleware(allowedOrigins))
+	router.HandleMethodNotAllowed = true
+	router.Use(
+		gin.Recovery(),
+		SlogLogger(),
+		RequestID(),
+		SecurityHeaders(),
+		CORSMiddleware(allowedOrigins),
+		BodyLimit(DefaultBodyLimit),
+	)
+	router.NoRoute(notFoundHandler)
+	router.NoMethod(methodNotAllowedHandler)
 
 	s := &Server{
 		router: router,

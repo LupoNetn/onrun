@@ -32,6 +32,10 @@ func SlogLogger() gin.HandlerFunc {
 			"latency", latency.String(),
 		}
 
+		if reqID := RequestIDFromContext(c); reqID != "" {
+			attrs = append(attrs, "request_id", reqID)
+		}
+
 		if len(c.Errors) > 0 {
 			attrs = append(attrs, "errors", c.Errors.String())
 		}

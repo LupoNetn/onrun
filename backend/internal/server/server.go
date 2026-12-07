@@ -16,12 +16,11 @@ import (
 )
 
 type Server struct {
-	router    *gin.Engine
-	srv       *http.Server
-	port      string
-	cfg       *config.Config
-	db        *pgxpool.Pool
-	startedAt time.Time
+	router *gin.Engine
+	srv    *http.Server
+	port   string
+	cfg    *config.Config
+	db     *pgxpool.Pool
 }
 
 func New(cfg *config.Config, db *pgxpool.Pool, allowedOrigins ...string) *Server {
@@ -33,18 +32,7 @@ func New(cfg *config.Config, db *pgxpool.Pool, allowedOrigins ...string) *Server
 		port = "6060"
 	}
 
-	router := gin.New()
-	router.HandleMethodNotAllowed = true
-	router.Use(
-		gin.Recovery(),
-		SlogLogger(),
-		RequestID(),
-		SecurityHeaders(),
-		CORSMiddleware(allowedOrigins),
-		BodyLimit(DefaultBodyLimit),
-	)
-	router.NoRoute(notFoundHandler)
-	router.NoMethod(methodNotAllowedHandler)
+	router := gin.Default()
 
 	s := &Server{
 		router: router,
@@ -56,10 +44,9 @@ func New(cfg *config.Config, db *pgxpool.Pool, allowedOrigins ...string) *Server
 			IdleTimeout:       10 * time.Second,
 			Handler:           router,
 		},
-		port:      port,
-		cfg:       cfg,
-		db:        db,
-		startedAt: time.Now(),
+		port: port,
+		cfg:  cfg,
+		db:   db,
 	}
 
 	s.SetupRoutes()
@@ -67,12 +54,37 @@ func New(cfg *config.Config, db *pgxpool.Pool, allowedOrigins ...string) *Server
 }
 
 func (s *Server) SetupRoutes() {
-	s.router.GET("/health", s.healthHandler)
+	s.router.GET("/health", func(c *gin.Context) {
+		dbStatus := "up"
+		if s.db != nil {
+			ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
+			defer cancel()
+			if err := s.db.Ping(ctx); err != nil {
+				dbStatus = "down"
+				c.JSON(http.StatusServiceUnavailable, gin.H{
+					"status":    "degraded",
+					"service":   "onrun-backend",
+					"database":  dbStatus,
+					"timestamp": time.Now().UTC().Format(time.RFC3339),
+				})
+				return
+			}
+		}
+
+		c.JSON(http.StatusOK, gin.H{
+			"status":    "ok",
+			"service":   "onrun-backend",
+			"database":  dbStatus,
+			"timestamp": time.Now().UTC().Format(time.RFC3339),
+		})
+	})
 
 	// API v1 route group
 	v1 := s.router.Group("/api/v1")
 	{
-		v1.GET("/ping", pingHandler)
+		v1.GET("/ping", func(c *gin.Context) {
+			c.JSON(http.StatusOK, gin.H{"message": "pong"})
+		})
 	}
 }
 

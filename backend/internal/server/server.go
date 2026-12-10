@@ -1,5 +1,7 @@
 package server
 
+//Main lesson i learnt from this file was that in golang we pass interfaces
+//by value NOT as pointers.
 import (
 	"context"
 	"log/slog"
@@ -12,18 +14,22 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/luponetn/onrun/internal/auth"
 	"github.com/luponetn/onrun/internal/config"
+	dbgen "github.com/luponetn/onrun/internal/db/generated"
+	"github.com/luponetn/onrun/internal/jwt"
 )
 
 type Server struct {
-	router *gin.Engine
-	srv    *http.Server
-	port   string
-	cfg    *config.Config
-	db     *pgxpool.Pool
+	router  *gin.Engine
+	srv     *http.Server
+	port    string
+	cfg     *config.Config
+	pool    *pgxpool.Pool
+	queries dbgen.Querier
 }
 
-func New(cfg *config.Config, db *pgxpool.Pool, allowedOrigins ...string) *Server {
+func New(cfg *config.Config, pool *pgxpool.Pool, queries dbgen.Querier, allowedOrigins ...string) *Server {
 	port := ""
 	if cfg != nil {
 		port = cfg.Port
@@ -44,9 +50,10 @@ func New(cfg *config.Config, db *pgxpool.Pool, allowedOrigins ...string) *Server
 			IdleTimeout:       10 * time.Second,
 			Handler:           router,
 		},
-		port: port,
-		cfg:  cfg,
-		db:   db,
+		port:    port,
+		cfg:     cfg,
+		pool:    pool,
+		queries: queries,
 	}
 
 	s.SetupRoutes()
@@ -56,10 +63,10 @@ func New(cfg *config.Config, db *pgxpool.Pool, allowedOrigins ...string) *Server
 func (s *Server) SetupRoutes() {
 	s.router.GET("/health", func(c *gin.Context) {
 		dbStatus := "up"
-		if s.db != nil {
+		if s.pool != nil {
 			ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
 			defer cancel()
-			if err := s.db.Ping(ctx); err != nil {
+			if err := s.pool.Ping(ctx); err != nil {
 				dbStatus = "down"
 				c.JSON(http.StatusServiceUnavailable, gin.H{
 					"status":    "degraded",
@@ -85,6 +92,13 @@ func (s *Server) SetupRoutes() {
 		v1.GET("/ping", func(c *gin.Context) {
 			c.JSON(http.StatusOK, gin.H{"message": "pong"})
 		})
+
+		if s.queries != nil && s.cfg != nil {
+			jwtMgr := jwt.New(s.cfg.JWTAccessSecret, s.cfg.JWTRefreshSecret)
+			authSvc := auth.NewService(s.queries, jwtMgr)
+			authHandler := auth.NewHandler(authSvc)
+			auth.NewRouter(authHandler, jwtMgr, v1).SetupRoutes()
+		}
 	}
 }
 

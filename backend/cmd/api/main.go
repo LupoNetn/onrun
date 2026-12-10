@@ -7,6 +7,7 @@ import (
 
 	"github.com/luponetn/onrun/internal/config"
 	"github.com/luponetn/onrun/internal/db"
+	dbgen "github.com/luponetn/onrun/internal/db/generated"
 	"github.com/luponetn/onrun/internal/logger"
 	"github.com/luponetn/onrun/internal/server"
 )
@@ -22,6 +23,8 @@ func main() {
 	}
 	defer pool.Close()
 
-	srv := server.New(cfg, pool)
+	queries := dbgen.New(pool)
+
+	srv := server.New(cfg, pool, queries)
 	srv.StartServer()
 }
